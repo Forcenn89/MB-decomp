@@ -113,7 +113,7 @@ std::filesystem::path SelectGameFolder(std::string& status){
     return result;
 }
 pid_t StartImport(const std::filesystem::path& source){
-    const auto exe=ExecutableDirectory()/"MageBros_Launcher";
+    const auto exe=ExecutableDirectory()/"MB-decomp";
     const auto path=source.string();
     const auto binary=exe.string();
     const pid_t pid=fork();
@@ -158,7 +158,7 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& 
         // Rebuild hit targets from the same state as the visible frame.
         ui.hits.clear();ui.Rect({0,0,580,528},{240,240,240,255});
         ui.Label(mapping?"Key mapping":"Mage Bros.",20,18,{20,20,20,255},ui.large.get());
-        ui.Label("VULKAN / LINUX / PATCH 154",318,26,{40,40,40,255},ui.small.get());
+        ui.Label("VULKAN / LINUX / PATCH 155",318,26,{40,40,40,255},ui.small.get());
         if(mapping){
             static constexpr const char* names[]={"Up","Down","Left","Right","Back","Fire","Start","Jump"};
             static constexpr int order[]={0,1,2,3,6,4,5,7};

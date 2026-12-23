@@ -21,4 +21,4 @@ if [[ -n "${MAGEBROS_SOUNDFONT:-}" ]]; then args+=("-DMAGEBROS_SOUNDFONT=$MAGEBR
 cmake -S "$root/recovered/vulkan" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release "${args[@]}"
 cmake --build "$build" --target MageBros_Launcher --parallel "${JOBS:-4}"
 cmake --install "$build" --prefix "$dest"
-printf '\nNative Linux build installed: %s/MageBros.sh\n' "$dest"
+printf '\nNative Linux build installed: %s/MB-decomp.sh\n' "$dest"

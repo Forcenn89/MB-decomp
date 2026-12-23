@@ -35,11 +35,13 @@ add_dependencies(MageBros_Launcher magebros_linux_shaders)
 # Defaults are kept separate from the writable user directory.
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../assets/Enhanced/"
         DESTINATION linux-data/enhanced-defaults)
+set_target_properties(MageBros_Launcher PROPERTIES OUTPUT_NAME "MB-decomp")
 install(TARGETS MageBros_Launcher RUNTIME DESTINATION .)
 install(FILES ${SHADERS} DESTINATION linux-data/shaders)
 install(FILES menu/pause_text.rgba menu/ui_font_text.rgba DESTINATION linux-data)
 install(FILES third_party/GENERALUSER-GS-LICENSE.txt DESTINATION linux-data)
-install(PROGRAMS linux/MageBros.sh linux/convert_music.sh DESTINATION .)
+install(PROGRAMS linux/MageBros.sh DESTINATION . RENAME MB-decomp.sh)
+install(PROGRAMS linux/convert_music.sh DESTINATION .)
 # Use a supplied bank or download the pinned GeneralUser GS release into the
 # build directory. Keep game assets outside the source repository.
 set(MAGEBROS_SOUNDFONT "" CACHE FILEPATH "Existing GeneralUser GS soundfont")

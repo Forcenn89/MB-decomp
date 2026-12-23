@@ -219,6 +219,7 @@ set_property(TARGET MageBros_Launcher APPEND PROPERTY LINK_DEPENDS "${LEVEL_VERT
 if(MINGW)
   target_link_options(MageBros_Launcher PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
+set_target_properties(MageBros_Launcher PROPERTIES OUTPUT_NAME "MB-decomp")
 install(TARGETS MageBros_Launcher RUNTIME DESTINATION .)
 
 # Compatibility build targets produce the same single executable.
