@@ -1,0 +1,16 @@
+name: Release 154 Linux
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ pkg-config libvulkan-dev glslc libsdl2-dev libsdl2-mixer-dev libsdl2-ttf-dev zip
+      - run: ./build_linux.sh
+      - run: cd dist && zip -rq ../MageBros-Linux-v154.zip .
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create v154 MageBros-Linux-v154.zip --target "$GITHUB_SHA" --title 'MB-decomp 154' --notes 'Linux launcher layout update and continuous menu music. Includes beta map editor, skins and wands. Windows build will be attached separately. Original game data is required.'
