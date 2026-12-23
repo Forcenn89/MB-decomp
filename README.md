@@ -1,8 +1,8 @@
-# MageBros Linux
+# MageBros
 
 **English** | [Русский](#русский)
 
-Native Linux port of MageBros, built with C++, SDL2 and Vulkan. Current release target is 152.
+MageBros for Linux and Windows, built with C++ and Vulkan. The Linux port uses SDL2. Current release target is 152.
 
 ## Features
 
@@ -24,6 +24,12 @@ chmod +x MageBros.sh MageBros_Launcher
 
 In the launcher, select the original game folder containing MageBros.exe and Music01.mid through Music06.mid, then start the game. Original game data and saves are not included. The executable is read for resources and is never run. A Vulkan driver, SDL2, SDL2_mixer and SDL2_ttf are required. Folder selection uses kdialog or zenity.
 
+## Windows build with GitHub Actions
+
+Open [Build Windows x64](https://github.com/Forcenn89/MageBros-Linux/actions/workflows/windows-build.yml), choose Run workflow and enter an existing release tag such as v152. The workflow builds with MSVC and the Vulkan SDK, saves a build artifact and attaches the Windows ZIP to that release. Source changes on main also trigger a Windows build with an Actions artifact.
+
+Download MageBros-Windows-v152.zip from [Releases](https://github.com/Forcenn89/MageBros-Linux/releases), extract it and run MageBros_Launcher.exe. A Vulkan-capable graphics driver is required.
+
 ## Build on CachyOS / Arch
 
 ~~~bash
@@ -41,7 +47,7 @@ Third-party licenses are in recovered/vulkan/third_party. Original game material
 
 # Русский
 
-Нативный порт MageBros для Linux на C++, SDL2 и Vulkan. Целевая версия релиза — 152.
+MageBros для Linux и Windows на C++ и Vulkan. Linux-порт использует SDL2. Целевая версия релиза — 152.
 
 ## Возможности
 
@@ -62,6 +68,12 @@ chmod +x MageBros.sh MageBros_Launcher
 ~~~
 
 В лончере выбери папку оригинальной игры с MageBros.exe и файлами Music01.mid — Music06.mid, затем нажми Start. Оригинальные данные и сохранения в архив не входят. EXE используется для чтения ресурсов. Нужны драйвер Vulkan, SDL2, SDL2_mixer и SDL2_ttf. Для выбора папки используется kdialog или zenity.
+
+## Сборка Windows через GitHub Actions
+
+Открой [Build Windows x64](https://github.com/Forcenn89/MageBros-Linux/actions/workflows/windows-build.yml), нажми Run workflow и укажи существующий тег релиза, например v152. Процесс соберёт игру с MSVC и Vulkan SDK, сохранит артефакт и прикрепит ZIP к релизу. Изменения исходников в main также запускают Windows-сборку с артефактом в Actions.
+
+Скачай MageBros-Windows-v152.zip из [Releases](https://github.com/Forcenn89/MageBros-Linux/releases), распакуй и запусти MageBros_Launcher.exe. Нужен драйвер видеокарты с поддержкой Vulkan.
 
 ## Сборка на CachyOS / Arch
 
