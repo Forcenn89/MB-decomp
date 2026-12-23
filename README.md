@@ -4,6 +4,8 @@
 
 MageBros for Linux and Windows, built with C++ and Vulkan. The Linux port uses SDL2. The current published release is v154; the source tree is being prepared for v155.
 
+**Testing status:** The entire project is still in testing. Bugs and incomplete features are possible.
+
 ## Features
 
 - Launcher with original game data import and automatic creation of missing Enhanced files.
@@ -48,6 +50,8 @@ Third-party licenses are in recovered/vulkan/third_party. Original game material
 # Русский
 
 MageBros для Linux и Windows на C++ и Vulkan. Linux-порт использует SDL2. Текущий опубликованный релиз — v154; исходники готовятся к версии v155.
+
+**Статус:** весь проект пока находится на стадии тестирования. Возможны ошибки и недоработки.
 
 ## Возможности
 
