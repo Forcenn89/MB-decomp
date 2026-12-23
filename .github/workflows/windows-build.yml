@@ -1,0 +1,59 @@
+name: Build Windows x64
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to build and attach the Windows archive to
+        required: true
+        default: v152
+  push:
+    branches: [main]
+    paths:
+      - 'recovered/**'
+      - 'assets/**'
+      - '.github/workflows/windows-build.yml'
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.sha }}
+      - name: Install Vulkan SDK
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+      - name: Configure MSVC x64
+        run: cmake -S recovered/vulkan -B build-windows -A x64
+      - name: Build launcher and shaders
+        run: cmake --build build-windows --config Release --target MageBros_Launcher --parallel 4
+      - name: Package Windows build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --install build-windows --config Release --prefix staging
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Recurse assets/Enhanced staging/Enhanced
+          Copy-Item recovered/vulkan/third_party/GENERALUSER-GS-LICENSE.txt staging/
+          if (!(Test-Path staging/MageBros_Launcher.exe)) { throw 'Launcher missing' }
+          $version = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } else { $env:GITHUB_SHA.Substring(0,7) }
+          Compress-Archive -Path staging/* -DestinationPath "MageBros-Windows-$version.zip"
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+      - name: Save build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MageBros-Windows-x64
+          path: MageBros-Windows-*.zip
+          if-no-files-found: error
+      - name: Attach to existing release
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release upload $env:RELEASE_TAG "MageBros-Windows-$env:RELEASE_TAG.zip" --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
