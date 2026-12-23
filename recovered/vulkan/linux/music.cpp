@@ -1,6 +1,7 @@
 #include "platform.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <vector>
 namespace {
 struct MusicDeleter {void operator()(Mix_Music* music) const noexcept{if(music)Mix_FreeMusic(music);}};
 }
@@ -32,11 +33,24 @@ JMidiList::~JMidiList(){midiState->Stop();delete midiState;}
 void JMidiList::Append(const char* name){midiState->files.emplace_back(name);}
 void JMidiList::SetDirectory(const wchar_t* path){midiState->midi=std::filesystem::u8path(magebros::vulkan::Utf8(path));}
 void JMidiList::SetEnhancedMusicDirectory(const wchar_t* path){midiState->enhanced=std::filesystem::u8path(magebros::vulkan::Utf8(path));}
-void JMidiList::Play(int i){reservedCurrentMidiIndex=i;reservedPaused=0;midiState->Play(i);}
+void JMidiList::Play(int i){
+    if(i<0||static_cast<std::size_t>(i)>=midiState->files.size())return;
+    // Menu page constructors request the same title track. Keep its playback
+    // position, including when paused, until an explicit Stop or Replay.
+    if(i==reservedCurrentMidiIndex&&midiState->track&&magebros::vulkan::LinuxAudioReady()&&
+       (Mix_PlayingMusic()||Mix_PausedMusic()))return;
+    reservedCurrentMidiIndex=i;reservedPaused=0;midiState->Play(i);
+}
 void JMidiList::Stop(){midiState->Stop();reservedCurrentMidiIndex=-1;reservedPaused=0;}
 void JMidiList::Pause(){if(magebros::vulkan::LinuxAudioReady())Mix_PauseMusic();reservedPaused=1;}
 void JMidiList::Resume(){if(magebros::vulkan::LinuxAudioReady())Mix_ResumeMusic();reservedPaused=0;}
-void JMidiList::Replay(){if(reservedCurrentMidiIndex>=0)Play(reservedCurrentMidiIndex);}
+void JMidiList::Replay(){
+    // Replay is an explicit restart, unlike a repeated Play request.
+    if(reservedCurrentMidiIndex>=0){
+        reservedPaused=0;
+        midiState->Play(reservedCurrentMidiIndex);
+    }
+}
 void JMidiList::Replay(DWORD){Replay();}
 void JMidiList::SetVolume(int percent){
     midiState->volume=std::clamp(percent,0,100);
