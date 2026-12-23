@@ -1,20 +1,77 @@
 # MageBros Linux
 
-Исходники проекта MageBros с нативным Linux-лаунчером, SDL2 и Vulkan. Текущее состояние включает изменения до патча 150.
+**English** | [Русский](#русский)
 
-## Сборка на CachyOS / Arch
+MageBros Linux is a native Linux port of the MageBros project using C++, SDL2 and Vulkan. It includes a launcher, recovered gameplay logic and support for optional enhanced assets. The current development version includes patch 151.
 
-Нужны CMake, Ninja, компилятор C++, pkg-config, Vulkan SDK/заголовки, glslc, SDL2, SDL2_mixer, SDL2_ttf и DejaVu Sans. На Arch имена пакетов обычно такие
+## Requirements
+
+CMake, Ninja, a C++17 compiler, pkg-config, Vulkan headers and loader, glslc, SDL2, SDL2_mixer, SDL2_ttf and DejaVu Sans. A working Vulkan graphics driver is required. Music conversion additionally requires FluidSynth and FFmpeg.
+
+## Build on CachyOS / Arch
+
+Typical package names are shown below. SDL2 package names may vary with the installed repositories.
 
 ```bash
 sudo pacman -S --needed base-devel cmake ninja pkgconf vulkan-headers vulkan-icd-loader shaderc sdl2-compat sdl2_mixer sdl2_ttf ttf-dejavu
 ```
 
-В зависимости от версии репозиториев SDL2 может предоставляться пакетом sdl2. Нужен также Vulkan-драйвер видеокарты.
+Prepare a separate MB directory with your original game data, including `Extracted/resources` and `Extracted/midi`. Original game data and saves are not distributed with the source.
 
-Распакуйте свои игровые данные в отдельную папку MB. В ней должны находиться Extracted/resources и Extracted/midi. Сохранения и Enhanced можно оставить рядом. Игровые данные в репозиторий не входят.
+From the source directory, run the following commands, replacing the path with your MB directory.
 
-Из корня исходников
+```bash
+./build_linux.sh /absolute/path/to/MB
+cd /absolute/path/to/MB
+./MageBros.sh
+```
+
+The first configuration downloads GeneralUser GS. To use a local SoundFont instead, set `MAGEBROS_SOUNDFONT` to its absolute path when building.
+
+```bash
+MAGEBROS_SOUNDFONT=/absolute/path/GeneralUser-GS.sf2 ./build_linux.sh /absolute/path/to/MB
+```
+
+## Enhanced assets
+
+Patch 151 installs the bundled defaults into `linux-data/enhanced-defaults` under MB. At startup, the launcher creates the `Enhanced` directory and copies missing files into `textures`, `models/player`, `models/wands`, `music` and `maps`. Existing files are preserved. To restore a default, remove the corresponding file and restart the launcher. HD textures can be toggled in the launcher or game options.
+
+After installing FluidSynth and FFmpeg, run `./convert_music.sh` from MB to convert MIDI tracks to MP3 in `Enhanced/music`.
+
+## Project layout
+
+- `recovered/src` and `recovered/include` — recovered game logic and headers.
+- `recovered/vulkan` — renderer, platform adapters, menus and shaders.
+- `recovered/vulkan/linux` — Linux launcher and platform integration.
+- `assets/Enhanced` — default enhanced assets.
+- `recovered/vulkan/third_party` — third-party components and licenses.
+- `build_linux.sh` — build and installation script.
+
+## Rights and licenses
+
+Original game materials belong to their respective owners. Third-party license texts are in `recovered/vulkan/third_party`. Check the rights to code and assets before public redistribution.
+
+---
+
+# Русский
+
+MageBros Linux — нативный порт проекта MageBros для Linux на C++, SDL2 и Vulkan. В проект входят лончер, восстановленная игровая логика и поддержка дополнительных материалов Enhanced. Текущая версия разработки включает патч 151.
+
+## Требования
+
+Нужны CMake, Ninja, компилятор C++17, pkg-config, заголовки и загрузчик Vulkan, glslc, SDL2, SDL2_mixer, SDL2_ttf и DejaVu Sans. Также необходим рабочий драйвер Vulkan. Для конвертации музыки потребуются FluidSynth и FFmpeg.
+
+## Сборка на CachyOS / Arch
+
+Ниже приведены типичные названия пакетов. Названия пакетов SDL2 могут зависеть от подключённых репозиториев.
+
+```bash
+sudo pacman -S --needed base-devel cmake ninja pkgconf vulkan-headers vulkan-icd-loader shaderc sdl2-compat sdl2_mixer sdl2_ttf ttf-dejavu
+```
+
+Подготовь отдельную папку MB с оригинальными игровыми данными, включая `Extracted/resources` и `Extracted/midi`. Оригинальные данные и сохранения в репозиторий не входят.
+
+Из папки исходников выполни команды, подставив путь к своей папке MB.
 
 ```bash
 ./build_linux.sh /полный/путь/к/MB
@@ -22,35 +79,27 @@ cd /полный/путь/к/MB
 ./MageBros.sh
 ```
 
-Сборка скачивает GeneralUser GS при первой конфигурации. Для локального банка
+При первой настройке сборка скачивает GeneralUser GS. Для локального банка укажи абсолютный путь в переменной `MAGEBROS_SOUNDFONT`.
 
 ```bash
 MAGEBROS_SOUNDFONT=/полный/путь/GeneralUser-GS.sf2 ./build_linux.sh /полный/путь/к/MB
 ```
 
-При смене банка после предыдущей конфигурации удалите build-linux или передайте новый путь через CMake с параметром -DMAGEBROS_SOUNDFONT. Лицензия банка находится в recovered/vulkan/third_party/GENERALUSER-GS-LICENSE.txt.
+## Дополнительные материалы
 
-Конвертация музыки отдельно требует fluidsynth и ffmpeg. После сборки в MB доступен ./convert_music.sh.
+Патч 151 устанавливает шаблоны в `linux-data/enhanced-defaults` внутри MB. При запуске лончер создаёт `Enhanced` и копирует недостающие файлы в `textures`, `models/player`, `models/wands`, `music` и `maps`. Существующие файлы сохраняются. Чтобы восстановить исходный файл, удали его и перезапусти лончер. HD-текстуры можно включать и выключать в лончере и игровых настройках.
 
-## Структура
+После установки FluidSynth и FFmpeg запусти `./convert_music.sh` из папки MB. MP3 появятся в `Enhanced/music`.
 
-- recovered/src и recovered/include — восстановленная логика.
-- recovered/vulkan — рендерер, адаптеры, меню и Linux-платформа.
-- recovered/vulkan/third_party — сторонние компоненты и лицензии.
-- build_linux.sh — сборка и установка в выбранную папку MB.
+## Структура проекта
 
-Права на оригинальные игровые материалы принадлежат их владельцам. Перед публичным распространением проверьте права на восстановленный код и графические материалы. По умолчанию рекомендуется закрытый репозиторий.
+- `recovered/src` и `recovered/include` — восстановленная логика игры и заголовки.
+- `recovered/vulkan` — рендерер, адаптеры платформы, меню и шейдеры.
+- `recovered/vulkan/linux` — лончер и интеграция с Linux.
+- `assets/Enhanced` — дополнительные материалы по умолчанию.
+- `recovered/vulkan/third_party` — сторонние компоненты и лицензии.
+- `build_linux.sh` — скрипт сборки и установки.
 
-## Публикация в личный GitHub
+## Права и лицензии
 
-Установите Git и GitHub CLI (пакет gh). Из корня проекта выполните
-
-```bash
-gh auth login
-git init -b main
-git add .
-git commit -m "Initial MageBros Linux source"
-gh repo create MageBros-Linux --private --source=. --remote=origin --push
-```
-
-Команда создаёт новый закрытый репозиторий в аккаунте, выбранном при входе. Если Git попросит имя и адрес автора, задайте их через git config user.name и git config user.email. При существующем репозитории сначала проверьте его адрес и историю.
+Права на оригинальные игровые материалы принадлежат их владельцам. Лицензии сторонних компонентов находятся в `recovered/vulkan/third_party`. Перед публичным распространением проверь права на код и материалы.
