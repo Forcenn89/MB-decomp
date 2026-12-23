@@ -2,7 +2,7 @@
 
 **English** | [Русский](#русский)
 
-MageBros for Linux and Windows, built with C++ and Vulkan. The Linux port uses SDL2. Current release target is 154.
+MageBros for Linux and Windows, built with C++ and Vulkan. The Linux port uses SDL2. The current published release is v154; the source tree is being prepared for v155.
 
 ## Features
 
@@ -26,7 +26,7 @@ In the launcher, select the original game folder containing MageBros.exe and Mus
 
 ## Windows build with GitHub Actions
 
-Open [Build Windows x64](https://github.com/Forcenn89/MB-decomp/actions/workflows/windows-build.yml), choose Run workflow and enter an existing release tag such as v154. The workflow builds with MSVC and the Vulkan SDK, saves a build artifact and attaches the Windows ZIP to that release. Source changes on main also trigger a Windows build with an Actions artifact.
+Open [Build Windows x64](https://github.com/Forcenn89/MB-decomp/actions/workflows/windows-build.yml), choose Run workflow and enter an existing release tag such as v155 (after that release exists). The workflow builds with MSVC and the Vulkan SDK, saves a build artifact and attaches the Windows ZIP to that release. Source changes on main also trigger a Windows build with an Actions artifact.
 
 Download MageBros-Windows-v154.zip from [Releases](https://github.com/Forcenn89/MB-decomp/releases), extract it and run MageBros_Launcher.exe. A Vulkan-capable graphics driver is required.
 
@@ -36,10 +36,10 @@ Download MageBros-Windows-v154.zip from [Releases](https://github.com/Forcenn89/
 sudo pacman -S --needed base-devel cmake ninja pkgconf vulkan-headers vulkan-icd-loader shaderc sdl2-compat sdl2_mixer sdl2_ttf ttf-dejavu
 ./build_linux.sh
 cd dist
-./MageBros.sh
+./MB-decomp.sh
 ~~~
 
-The build downloads GeneralUser GS on first configuration. Set MAGEBROS_SOUNDFONT to an absolute SF2 path to use a local bank. To install elsewhere, pass the destination to build_linux.sh. For MP3 conversion install FluidSynth and FFmpeg and run convert_music.sh from the installed directory. Converted tracks go to Enhanced/music. Existing Enhanced files are preserved.
+The source build installs MB-decomp.sh and MB-decomp. The build downloads GeneralUser GS on first configuration. Set MAGEBROS_SOUNDFONT to an absolute SF2 path to use a local bank. To install elsewhere, pass the destination to build_linux.sh. For MP3 conversion install FluidSynth and FFmpeg and run convert_music.sh from the installed directory. Converted tracks go to Enhanced/music. Existing Enhanced files are preserved.
 
 Third-party licenses are in recovered/vulkan/third_party. Original game materials belong to their respective owners.
 
@@ -47,7 +47,7 @@ Third-party licenses are in recovered/vulkan/third_party. Original game material
 
 # Русский
 
-MageBros для Linux и Windows на C++ и Vulkan. Linux-порт использует SDL2. Целевая версия релиза — 154.
+MageBros для Linux и Windows на C++ и Vulkan. Linux-порт использует SDL2. Текущий опубликованный релиз — v154; исходники готовятся к версии v155.
 
 ## Возможности
 
@@ -71,7 +71,7 @@ chmod +x MageBros.sh MageBros_Launcher
 
 ## Сборка Windows через GitHub Actions
 
-Открой [Build Windows x64](https://github.com/Forcenn89/MB-decomp/actions/workflows/windows-build.yml), нажми Run workflow и укажи существующий тег релиза, например v154. Процесс соберёт игру с MSVC и Vulkan SDK, сохранит артефакт и прикрепит ZIP к релизу. Изменения исходников в main также запускают Windows-сборку с артефактом в Actions.
+Открой [Build Windows x64](https://github.com/Forcenn89/MB-decomp/actions/workflows/windows-build.yml), нажми Run workflow и укажи существующий тег релиза, например v155 (после создания релиза). Процесс соберёт игру с MSVC и Vulkan SDK, сохранит артефакт и прикрепит ZIP к релизу. Изменения исходников в main также запускают Windows-сборку с артефактом в Actions.
 
 Скачай MageBros-Windows-v154.zip из [Releases](https://github.com/Forcenn89/MB-decomp/releases), распакуй и запусти MageBros_Launcher.exe. Нужен драйвер видеокарты с поддержкой Vulkan.
 
@@ -81,9 +81,9 @@ chmod +x MageBros.sh MageBros_Launcher
 sudo pacman -S --needed base-devel cmake ninja pkgconf vulkan-headers vulkan-icd-loader shaderc sdl2-compat sdl2_mixer sdl2_ttf ttf-dejavu
 ./build_linux.sh
 cd dist
-./MageBros.sh
+./MB-decomp.sh
 ~~~
 
-При первой настройке скачивается GeneralUser GS. Для локального SF2 укажи абсолютный путь в MAGEBROS_SOUNDFONT. Можно передать build_linux.sh путь установки. Для конвертации музыки установи FluidSynth и FFmpeg и запусти convert_music.sh из папки установки. MP3 сохраняются в Enhanced/music. Существующие файлы Enhanced сохраняются.
+При сборке из исходников создаются MB-decomp.sh и MB-decomp. При первой настройке скачивается GeneralUser GS. Для локального SF2 укажи абсолютный путь в MAGEBROS_SOUNDFONT. Можно передать build_linux.sh путь установки. Для конвертации музыки установи FluidSynth и FFmpeg и запусти convert_music.sh из папки установки. MP3 сохраняются в Enhanced/music. Существующие файлы Enhanced сохраняются.
 
 Лицензии сторонних компонентов находятся в recovered/vulkan/third_party. Права на оригинальные материалы принадлежат их владельцам.
