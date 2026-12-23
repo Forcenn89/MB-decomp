@@ -1,0 +1,482 @@
+diff --git a/.gitignore b/.gitignore
+index cc00645..d3575c1 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -22,3 +22,6 @@ compile_commands.json
+ .env
+ .env.*
+ !.env.example
++
++/dist/
++/linux-import-error.txt
+diff --git a/README_PATCH152_RU.txt b/README_PATCH152_RU.txt
+new file mode 100644
+index 0000000..244a78e
+--- /dev/null
++++ b/README_PATCH152_RU.txt
+@@ -0,0 +1,24 @@
++Патч 152 для Linux поверх 151
++
++Распакуйте с заменой в корень MageBros-Linux, рядом с build_linux.sh.
++
++Сборка без игровых данных:
++  ./build_linux.sh
++  cd dist
++  ./MageBros.sh
++
++В лончере нажмите Select original game folder и выберите папку,
++в которой находятся оригинальный MageBros.exe и Music01.mid ... Music06.mid
++(расширение .midi тоже поддерживается). EXE читается как файл ресурсов,
++Windows-программа не запускается. После импорта нажмите Start.
++
++Для окна выбора папки нужен kdialog или zenity.
++При повторном импорте прежняя папка Extracted сохраняется рядом с именем
++.Extracted-backup-<pid>. Enhanced и сохранения не заменяются.
++
++Можно установить в другую папку:
++  ./build_linux.sh /полный/путь/к/MB
++
++Игровые ресурсы для сборки не нужны. Нужны обычные зависимости сборки
++SDL2, Vulkan, glslc и другие из README. GeneralUser GS скачивается при
++первой конфигурации, если не указан MAGEBROS_SOUNDFONT.
+diff --git a/build_linux.sh b/build_linux.sh
+index 9b8a047..cd0d0e2 100755
+--- a/build_linux.sh
++++ b/build_linux.sh
+@@ -2,15 +2,13 @@
+ # Build the native Linux version and install next to the user's imported data.
+ set -euo pipefail
+ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+-if [[ $# -ne 1 ]]; then
+-    printf 'Usage: %s /absolute/path/to/MB\n' "$0" >&2
++if [[ $# -gt 1 ]]; then
++    printf 'Usage: %s [install-directory]\n' "$0" >&2
+     exit 2
+ fi
+-if [[ ! -d "$1/Extracted/resources" || ! -d "$1/Extracted/midi" ]]; then
+-    printf 'The target must be your unpacked MB directory (with Extracted/resources and Extracted/midi).\n' >&2
+-    exit 2
+-fi
+-dest="$(cd -- "$1" && pwd -P)"
++dest="${1:-$root/dist}"
++mkdir -p -- "$dest"
++dest="$(cd -- "$dest" && pwd -P)"
+ for tool in cmake c++ ninja pkg-config glslc; do
+     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
+ done
+diff --git a/recovered/vulkan/linux/build.cmake b/recovered/vulkan/linux/build.cmake
+index 3344989..77f2ae4 100644
+--- a/recovered/vulkan/linux/build.cmake
++++ b/recovered/vulkan/linux/build.cmake
+@@ -21,7 +21,7 @@ foreach(shader IN LISTS SHADER_SOURCES)
+ endforeach()
+ add_custom_target(magebros_linux_shaders ALL DEPENDS ${SHADERS})
+ add_executable(MageBros_Launcher
+-  menu/vulkan_menu.cpp menu/menu_compat.cpp linux/platform.cpp linux/launcher.cpp linux/music.cpp
++  menu/vulkan_menu.cpp menu/menu_compat.cpp linux/platform.cpp linux/launcher.cpp linux/music.cpp linux/import_assets.cpp
+   vulkan_renderer.cpp vulkan_model_pipeline.cpp fxaa_pipeline.cpp smaa_pipeline.cpp x_model.cpp
+   level/level_pipeline.cpp level/level_data.cpp level/scene_data.cpp
+   ../src/XTitle.cpp ../src/XGame.cpp ../src/JSprite.cpp ../src/JAscii.cpp
+diff --git a/recovered/vulkan/linux/import_assets.cpp b/recovered/vulkan/linux/import_assets.cpp
+new file mode 100644
+index 0000000..1c8bb10
+--- /dev/null
++++ b/recovered/vulkan/linux/import_assets.cpp
+@@ -0,0 +1,188 @@
++#include "import_assets.hpp"
++#include "../menu/required_assets.hpp"
++#include <algorithm>
++#include <array>
++#include <cctype>
++#include <cstdint>
++#include <cstdio>
++#include <fstream>
++#include <limits>
++#include <map>
++#include <stdexcept>
++#include <vector>
++#include <unistd.h>
++
++namespace magebros::vulkan {
++namespace {
++namespace fs=std::filesystem;
++using Bytes=std::vector<std::uint8_t>;
++void require(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}
++std::uint16_t u16(const Bytes& b,std::size_t p){
++    require(p<=b.size()&&b.size()-p>=2,"Invalid PE data.");
++    return b[p]|(std::uint16_t(b[p+1])<<8);
++}
++std::uint32_t u32(const Bytes& b,std::size_t p){
++    return u16(b,p)|(std::uint32_t(u16(b,p+2))<<16);
++}
++Bytes read(const fs::path& path){
++    std::ifstream in(path,std::ios::binary|std::ios::ate);
++    require(bool(in),"Cannot open input file.");
++    auto n=in.tellg();require(n>0&&n<=256*1024*1024,"Invalid input size.");
++    Bytes b(static_cast<std::size_t>(n));in.seekg(0);
++    require(bool(in.read(reinterpret_cast<char*>(b.data()),n)),"Cannot read input file.");
++    return b;
++}
++void write(const fs::path& path,const Bytes& b){
++    fs::create_directories(path.parent_path());
++    std::ofstream out(path,std::ios::binary|std::ios::trunc);
++    out.write(reinterpret_cast<const char*>(b.data()),b.size());out.close();
++    require(bool(out),"Cannot write extracted resource.");
++}
++void put16(Bytes& b,std::size_t p,std::uint16_t v){b.at(p)=v;b.at(p+1)=v>>8;}
++void put32(Bytes& b,std::size_t p,std::uint32_t v){put16(b,p,v);put16(b,p+2,v>>16);}
++Bytes bitmap(const Bytes& dib){
++    auto h=u32(dib,0);std::uint64_t off=h;
++    if(h==12){auto bits=u16(dib,10);if(bits<=8)off+=(1ull<<bits)*3;}
++    else {
++        require(h>=40&&h<=dib.size(),"Invalid bitmap header.");
++        auto bits=u16(dib,14);auto compression=u32(dib,16);auto colors=u32(dib,32);
++        if(!colors&&bits<=8)colors=1u<<bits;
++        off+=std::uint64_t(colors)*4;
++        if(h==40&&(compression==3||compression==6))off+=compression==6?16:12;
++    }
++    require(off<=dib.size()&&dib.size()<=std::numeric_limits<std::uint32_t>::max()-14,"Invalid bitmap.");
++    Bytes b(14+dib.size());put16(b,0,0x4d42);put32(b,2,b.size());put32(b,10,14+off);
++    std::copy(dib.begin(),dib.end(),b.begin()+14);return b;
++}
++struct PE {
++    Bytes b;
++    struct Section{std::uint32_t va,raw,size;};
++    std::vector<Section> sections;
++    std::size_t base=0,limit=0;
++    std::size_t offset(std::uint32_t rva,std::uint32_t size=1)const{
++        for(auto s:sections)if(rva>=s.va&&std::uint64_t(rva)-s.va+size<=s.size){
++            auto p=std::uint64_t(s.raw)+rva-s.va;
++            require(p+size<=b.size(),"Invalid PE section.");return p;
++        }
++        throw std::runtime_error("Invalid resource address.");
++    }
++    explicit PE(const fs::path& path):b(read(path)){
++        require(u16(b,0)==0x5a4d,"Not a Windows executable.");
++        auto nt=u32(b,0x3c);require(u32(b,nt)==0x4550,"Invalid PE signature.");
++        auto count=u16(b,nt+6), optSize=u16(b,nt+20);
++        std::size_t opt=std::size_t(nt)+24;auto magic=u16(b,opt);
++        require(magic==0x10b||magic==0x20b,"Unsupported PE format.");
++        auto dirs=opt+(magic==0x10b?96:112);
++        require(dirs+24<=opt+optSize,"Missing PE resource directory.");
++        auto rva=u32(b,dirs+16),size=u32(b,dirs+20);
++        require(rva&&size,"No PE resources.");
++        auto sec=opt+optSize;
++        for(unsigned i=0;i<count;++i,sec+=40)
++            sections.push_back({u32(b,sec+12),u32(b,sec+20),u32(b,sec+16)});
++        base=offset(rva,size);limit=size;
++    }
++    std::size_t rel(std::uint32_t p,std::size_t n)const{
++        require(p<=limit&&n<=limit-p,"Invalid resource directory.");return base+p;
++    }
++    struct Entry{std::uint32_t name,child;};
++    std::vector<Entry> entries(std::uint32_t p)const{
++        auto q=rel(p,16);unsigned n=u16(b,q+12)+u16(b,q+14);
++        rel(p,16+std::size_t(n)*8);std::vector<Entry> out;
++        for(unsigned i=0;i<n;++i)out.push_back({u32(b,q+16+i*8),u32(b,q+20+i*8)});
++        return out;
++    }
++    bool named(std::uint32_t name,const std::string& value)const{
++        if(!(name&0x80000000u))return false;
++        auto p=name&0x7fffffffu;auto q=rel(p,2);auto n=u16(b,q);
++        rel(p,2+std::size_t(n)*2);if(n!=value.size())return false;
++        for(unsigned i=0;i<n;++i)if(std::toupper(static_cast<unsigned char>(u16(b,q+2+i*2)&255))!=value[i])return false;
++        return true;
++    }
++    std::map<unsigned,Bytes> resources(unsigned type,const std::string& label={})const{
++        std::map<unsigned,Bytes> out;
++        for(auto t:entries(0)){
++            if(label.empty()?t.name!=type:!named(t.name,label))continue;
++            require(t.child&0x80000000u,"Invalid resource type.");
++            for(auto id:entries(t.child&0x7fffffffu)){
++                if(id.name&0x80000000u||id.name>65535||!(id.child&0x80000000u))continue;
++                auto langs=entries(id.child&0x7fffffffu);if(langs.empty())continue;
++                auto lang=std::find_if(langs.begin(),langs.end(),[](auto e){return e.name==0x409;});
++                if(lang==langs.end())lang=langs.begin();
++                require(!(lang->child&0x80000000u),"Invalid resource leaf.");
++                auto leaf=rel(lang->child,16);auto rva=u32(b,leaf),size=u32(b,leaf+4);
++                require(size>0,"Empty resource.");auto p=offset(rva,size);
++                out.emplace(id.name,Bytes(b.begin()+p,b.begin()+p+size));
++            }
++        }
++        return out;
++    }
++};
++std::string lower(std::string s){
++    for(auto& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++    return s;
++}
++}
++bool ImportLinuxAssets(const fs::path& source,const fs::path& destination,std::string& error){
++    fs::path staging;
++    try{
++        require(fs::is_directory(source),"Select the original game folder.");
++        std::vector<fs::path> exes;
++        std::map<std::string,fs::path> files;
++        for(const auto& e:fs::directory_iterator(source))if(e.is_regular_file()){
++            files[lower(e.path().filename().string())]=e.path();
++            if(lower(e.path().extension().string())==".exe")exes.push_back(e.path());
++        }
++        std::sort(exes.begin(),exes.end());
++        fs::path exe;
++        for(const auto& p:exes)try{
++            PE pe(p);
++            auto raw=pe.resources(10),bmp=pe.resources(2);
++            if(raw.count(0x11c)&&bmp.count(246)){exe=p;break;}
++        }catch(const std::exception&){}
++        require(!exe.empty(),"No supported Mage Bros. executable found.");
++        std::array<fs::path,6> midi;
++        for(unsigned i=0;i<6;++i){
++            char name[32];std::snprintf(name,sizeof(name),"music%02u.mid",i+1);
++            auto it=files.find(name);if(it==files.end())it=files.find(std::string(name)+"i");
++            require(it!=files.end(),"Missing Music01.mid - Music06.mid (or .midi).");
++            auto data=read(it->second);
++            require(data.size()>=14&&std::equal(data.begin(),data.begin()+4,"MThd")&&
++                    data[4]==0&&data[5]==0&&data[6]==0&&data[7]==6,"Invalid MIDI file.");
++            midi[i]=it->second;
++        }
++        auto unique=destination.parent_path()/(".MageBros-import-"+std::to_string(getpid()));
++        require(fs::create_directory(unique),"Cannot create temporary import directory.");
++        staging=unique;
++        PE pe(exe);
++        auto bmp=pe.resources(2),raw=pe.resources(10),wave=pe.resources(0,"WAVE");
++        auto check=[](const auto& map,const auto& ids){
++            for(auto id:ids)require(map.count(id)!=0,"Original game resources are incomplete.");
++        };
++        check(bmp,kRequiredBitmaps);check(raw,kRequiredRaw);check(wave,kRequiredWaves);
++        auto resources=staging/"resources";
++        for(auto& [id,data]:bmp)write(resources/"bitmap"/(std::to_string(id)+".bmp"),bitmap(data));
++        for(auto& [id,data]:raw){
++            write(resources/"rcdata"/(std::to_string(id)+".bin"),data);
++            if(data.size()>=4&&std::equal(data.begin(),data.begin()+4,"xof "))
++                write(staging/"models"/(std::to_string(id)+".x"),data);
++        }
++        for(auto& [id,data]:wave)write(resources/"wave"/(std::to_string(id)+".wav"),data);
++        for(unsigned i=0;i<6;++i){
++            char name[32];std::snprintf(name,sizeof(name),"Music%02u.mid",i+1);
++            write(staging/"midi"/name,read(midi[i]));
++        }
++        // Preserve any previous import, including files added by the user.
++        if(fs::exists(destination)){
++            auto backup=destination.parent_path()/(".Extracted-backup-"+std::to_string(getpid()));
++            require(!fs::exists(backup),"Import backup already exists.");
++            fs::rename(destination,backup);
++            try{fs::rename(staging,destination);}catch(...){fs::rename(backup,destination);throw;}
++        }else fs::rename(staging,destination);
++        staging.clear();error.clear();return true;
++    }catch(const std::exception& e){
++        error=e.what();
++        if(!staging.empty()){std::error_code ec;fs::remove_all(staging,ec);}
++        return false;
++    }
++}
++}
+diff --git a/recovered/vulkan/linux/import_assets.hpp b/recovered/vulkan/linux/import_assets.hpp
+new file mode 100644
+index 0000000..35e1eb9
+--- /dev/null
++++ b/recovered/vulkan/linux/import_assets.hpp
+@@ -0,0 +1,7 @@
++#pragma once
++#include <filesystem>
++#include <string>
++namespace magebros::vulkan {
++bool ImportLinuxAssets(const std::filesystem::path& source,
++                       const std::filesystem::path& destination,std::string& error);
++}
+diff --git a/recovered/vulkan/linux/launcher.cpp b/recovered/vulkan/linux/launcher.cpp
+index 0990589..b98f4b2 100644
+--- a/recovered/vulkan/linux/launcher.cpp
++++ b/recovered/vulkan/linux/launcher.cpp
+@@ -9,6 +9,9 @@
+ #include <vector>
+ #include <unordered_map>
+ #include <sys/wait.h>
++#include <cstdlib>
++#include <fstream>
++#include <string>
+ #include <unistd.h>
+ 
+ namespace magebros::vulkan {
+@@ -68,6 +71,53 @@ struct Launcher {
+ bool AssetsReady(const std::filesystem::path& root){
+     return std::filesystem::is_regular_file(AssetBitmapPath(root,0x1f7))&&std::filesystem::is_directory(root/"resources/rcdata")&&std::filesystem::is_directory(root/"midi");
+ }
++bool ToolAvailable(const char* tool){
++    const char* env=std::getenv("PATH");
++    if(!env)return false;
++    std::string paths(env);
++    std::size_t start=0;
++    while(start<=paths.size()){
++        auto end=paths.find(':',start);
++        auto dir=paths.substr(start,end==std::string::npos?end:end-start);
++        auto file=std::filesystem::path(dir.empty()?".":dir)/tool;
++        if(access(file.c_str(),X_OK)==0)return true;
++        if(end==std::string::npos)break;
++        start=end+1;
++    }
++    return false;
++}
++std::filesystem::path SelectGameFolder(std::string& status){
++    const bool kde=ToolAvailable("kdialog"),zen=ToolAvailable("zenity");
++    if(!kde&&!zen){status="Install kdialog or zenity to select a folder.";return {};}
++    int fds[2];
++    if(pipe(fds)!=0){status="Cannot open folder selector.";return {};}
++    const pid_t pid=fork();
++    if(pid==0){
++        close(fds[0]);dup2(fds[1],STDOUT_FILENO);close(fds[1]);
++        if(kde)execlp("kdialog","kdialog","--getexistingdirectory",".","--title","Select original Mage Bros. folder",static_cast<char*>(nullptr));
++        else execlp("zenity","zenity","--file-selection","--directory","--title=Select original Mage Bros. folder",static_cast<char*>(nullptr));
++        _exit(127);
++    }
++    close(fds[1]);
++    if(pid<0){close(fds[0]);status="Cannot open folder selector.";return {};}
++    std::string result;char buf[4096];ssize_t n;
++    while((n=read(fds[0],buf,sizeof(buf)))>0)result.append(buf,n);
++    close(fds[0]);int code=0;waitpid(pid,&code,0);
++    if(!WIFEXITED(code)||WEXITSTATUS(code)!=0)return {};
++    if(!result.empty()&&result.back()=='\n')result.pop_back();
++    return result;
++}
++pid_t StartImport(const std::filesystem::path& source){
++    const auto exe=ExecutableDirectory()/"MageBros_Launcher";
++    const auto path=source.string();
++    const auto binary=exe.string();
++    const pid_t pid=fork();
++    if(pid==0){
++        execl(binary.c_str(),binary.c_str(),"--import-original",path.c_str(),static_cast<char*>(nullptr));
++        _exit(127);
++    }
++    return pid;
++}
+ pid_t Spawn(const std::filesystem::path& exe,const char* argument=nullptr){
+     const auto path=exe.string();
+     pid_t pid=fork();
+@@ -83,7 +133,7 @@ bool SaveRuntimeSettings(const StartupSettings& settings){return WriteLinuxSetti
+ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& assetDirectory){
+     settings=LoadLinuxSettings(ExecutableDirectory()/"linux-settings.cfg");
+     Launcher ui;
+-    const bool ready=AssetsReady(assetDirectory);
++    bool ready=AssetsReady(assetDirectory);
+     bool running=true,start=false,mapping=false;
+     int capturePlayer=-1,captureAction=-1;
+     KeyMapping draft=settings.keyMapping;
+@@ -96,14 +146,14 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path&
+         resolutions.push_back(settings.resolution);resolution=static_cast<int>(resolutions.size())-1;
+     }
+     bool aaList=false,resolutionList=false;
+-    std::string status=ready?"Imported data ready.":"Missing Extracted folder - use your MB archive.";
+-    pid_t conversion=-1,linkPid=-1;
++    std::string status=ready?"Imported data ready.":"Select the original Mage Bros. folder to import game data.";
++    pid_t conversion=-1,importing=-1,linkPid=-1;
+     auto stopCapture=[&](){capturePlayer=captureAction=-1;};
+     while(running){
+         // Rebuild hit targets from the same state as the visible frame.
+         ui.hits.clear();ui.Rect({0,0,580,528},{23,30,42,255});
+         ui.Label(mapping?"Key mapping":"Mage Bros.",20,18,{248,248,255,255},ui.large.get());
+-        ui.Label("VULKAN / LINUX / PATCH 148",318,26,{131,182,214,255},ui.small.get());
++        ui.Label("VULKAN / LINUX / PATCH 152",318,26,{131,182,214,255},ui.small.get());
+         if(mapping){
+             static constexpr const char* names[]={"Up","Down","Left","Right","Back","Fire","Start","Jump"};
+             static constexpr int order[]={0,1,2,3,6,4,5,7};
+@@ -136,19 +186,26 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path&
+             ui.Button({24,289,250,37},std::string("AA: ")+(settings.fxaa?"FXAA":settings.smaa?"SMAA":"Off")+"  v",[&](){aaList=!aaList;resolutionList=false;});
+             ui.Button({306,289,250,37},"Key mapping",[&](){draft=settings.keyMapping;mapping=true;stopCapture();});
+             ui.Button({24,335,250,37},conversion>0?"Converting...":"Convert music",[&](){
+-                if(conversion>0)return;
++                if(conversion>0||importing>0)return;
+                 if(!ready){status="Missing imported MIDI data.";return;}
+                 conversion=Spawn(ExecutableDirectory()/"convert_music.sh");
+                 status=conversion>0?"Converting MIDI with GeneralUser GS...":"Cannot start converter.";
+             });
++            ui.Button({306,335,250,37},importing>0?"Importing...":"Select original game folder",[&](){
++                if(importing>0||conversion>0)return;
++                auto source=SelectGameFolder(status);
++                if(source.empty())return;
++                importing=StartImport(source);
++                status=importing>0?"Importing original game resources...":"Cannot start import.";
++            });
+             ui.Label(status,24,386,{168,195,211,255},ui.small.get(),532);
+             ui.Button({24,411,250,40},"Start",[&](){
+-                if(conversion>0)return;
+-                if(!ready){status="Missing imported assets: unpack MB first.";return;}
++                if(conversion>0||importing>0)return;
++                if(!ready){status="Select the original game folder first.";return;}
+                 if(!SaveRuntimeSettings(settings)){status="Cannot write linux-settings.cfg.";return;}
+                 start=true;running=false;
+             },ready);
+-            ui.Button({306,411,250,40},"Exit",[&](){if(conversion<=0)running=false;});
++            ui.Button({306,411,250,40},"Exit",[&](){if(conversion<=0&&importing<=0)running=false;});
+             ui.Button({24,465,250,34},"GeneralUser GS License",[&](){
+                 if(linkPid<=0)linkPid=Spawn("xdg-open","https://github.com/planet-s/generaluser-gs/blob/master/LICENSE.txt");});
+             ui.Button({306,465,250,34},"Download full game (free)",[&](){
+@@ -176,7 +233,7 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path&
+         // Mouse movement is not used. Drop motion events so they cannot delay clicks.
+         SDL_FlushEvent(SDL_MOUSEMOTION);
+         if(SDL_WaitEventTimeout(&event,20)){
+-            if(event.type==SDL_QUIT){if(conversion<=0)running=false;}
++            if(event.type==SDL_QUIT){if(conversion<=0&&importing<=0)running=false;}
+             else if(event.type==SDL_MOUSEBUTTONDOWN&&event.button.button==SDL_BUTTON_LEFT){
+                 ui.Click(event.button.x,event.button.y);
+             }else if(event.type==SDL_KEYDOWN&&!event.key.repeat){
+@@ -186,7 +243,7 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path&
+                 }else if(event.key.keysym.scancode==SDL_SCANCODE_ESCAPE){
+                     if(mapping){mapping=false;stopCapture();}
+                     else if(resolutionList||aaList){resolutionList=aaList=false;}
+-                    else if(conversion<=0)running=false;
++                    else if(conversion<=0&&importing<=0)running=false;
+                 }
+             }
+         }
+@@ -195,6 +252,19 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path&
+             if(LinuxCapturePad(p.actions[captureAction],p.controllerSlot,previous))stopCapture();
+         }
+         previous=ReadLinuxControllers();
++        if(importing>0){
++            int result=0;
++            if(waitpid(importing,&result,WNOHANG)==importing){
++                ready=AssetsReady(assetDirectory);
++                if(WIFEXITED(result)&&WEXITSTATUS(result)==0&&ready)status="Import complete. Click Start.";
++                else{
++                    std::ifstream input(ExecutableDirectory()/"linux-import-error.txt");
++                    std::string detail;std::getline(input,detail);
++                    status=detail.empty()?"Import failed. See terminal output.":"Import failed: "+detail;
++                }
++                importing=-1;
++            }
++        }
+         if(conversion>0){
+             int result=0;
+             if(waitpid(conversion,&result,WNOHANG)==conversion){
+diff --git a/recovered/vulkan/menu/vulkan_menu.cpp b/recovered/vulkan/menu/vulkan_menu.cpp
+index f2e10db..65f675e 100755
+--- a/recovered/vulkan/menu/vulkan_menu.cpp
++++ b/recovered/vulkan/menu/vulkan_menu.cpp
+@@ -12,6 +12,7 @@
+ #include "asset_launcher.hpp"
+ #else
+ #include "../linux/platform.hpp"
++#include "../linux/import_assets.hpp"
+ #include <clocale>
+ #endif
+ #include "startup_launcher.hpp"
+@@ -851,7 +852,18 @@ void LinuxEvent(const SDL_Event& event,WindowState& state,bool& quit){
+ #ifdef _WIN32
+ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show) {
+ #else
+-int main() {
++int main(int argc,char** argv) {
++    if(argc==3 && std::string(argv[1])=="--import-original"){
++        const auto root=magebros::vulkan::ExecutableDirectory();
++        std::string error;
++        const bool ok=magebros::vulkan::ImportLinuxAssets(argv[2],root/"Extracted",error);
++        if(!ok){
++            std::ofstream out(root/"linux-import-error.txt");
++            out<<error;
++            std::fprintf(stderr,"Import failed: %s\n",error.c_str());
++        }
++        return ok?0:1;
++    }
+     HINSTANCE instance=nullptr;
+     std::setlocale(LC_CTYPE,"");
+ #endif
