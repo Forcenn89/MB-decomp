@@ -1,4 +1,5 @@
 #include "platform.hpp"
+#include "enhanced_seed.hpp"
 #include "../menu/asset_paths.hpp"
 #include <algorithm>
 #include <codecvt>
@@ -30,6 +31,9 @@ std::filesystem::path SoundfontPath() {
     return ExecutableDirectory()/"linux-data/GeneralUser-GS.sf2";
 }
 LinuxSession::LinuxSession(){
+    const auto root=ExecutableDirectory();
+    if(!EnsureEnhanced(root/"linux-data/enhanced-defaults",root/"Enhanced"))
+        std::fprintf(stderr,"Enhanced defaults could not be fully installed. Check directory permissions and linux-data/enhanced-defaults.\n");
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER|SDL_INIT_JOYSTICK)!=0)throw std::runtime_error(SDL_GetError());
     SDL_StopTextInput();
     if(TTF_Init()!=0){SDL_Quit();throw std::runtime_error(TTF_GetError());}

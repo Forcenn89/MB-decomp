@@ -32,6 +32,9 @@ target_include_directories(MageBros_Launcher BEFORE PRIVATE "${CMAKE_CURRENT_SOU
 target_link_libraries(MageBros_Launcher PRIVATE magebros_vulkan_gameplay Vulkan::Vulkan
   PkgConfig::SDL2 PkgConfig::SDL2_MIXER PkgConfig::SDL2_TTF Threads::Threads)
 add_dependencies(MageBros_Launcher magebros_linux_shaders)
+# Defaults are kept separate from the writable user directory.
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../assets/Enhanced/"
+        DESTINATION linux-data/enhanced-defaults)
 install(TARGETS MageBros_Launcher RUNTIME DESTINATION .)
 install(FILES ${SHADERS} DESTINATION linux-data/shaders)
 install(FILES menu/pause_text.rgba menu/ui_font_text.rgba DESTINATION linux-data)
