@@ -21,7 +21,7 @@ foreach(shader IN LISTS SHADER_SOURCES)
 endforeach()
 add_custom_target(magebros_linux_shaders ALL DEPENDS ${SHADERS})
 add_executable(MageBros_Launcher
-  menu/vulkan_menu.cpp menu/menu_compat.cpp linux/platform.cpp linux/launcher.cpp linux/music.cpp
+  menu/vulkan_menu.cpp menu/menu_compat.cpp linux/platform.cpp linux/launcher.cpp linux/music.cpp linux/import_assets.cpp
   vulkan_renderer.cpp vulkan_model_pipeline.cpp fxaa_pipeline.cpp smaa_pipeline.cpp x_model.cpp
   level/level_pipeline.cpp level/level_data.cpp level/scene_data.cpp
   ../src/XTitle.cpp ../src/XGame.cpp ../src/JSprite.cpp ../src/JAscii.cpp

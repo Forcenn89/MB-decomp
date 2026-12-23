@@ -12,6 +12,7 @@
 #include "asset_launcher.hpp"
 #else
 #include "../linux/platform.hpp"
+#include "../linux/import_assets.hpp"
 #include <clocale>
 #endif
 #include "startup_launcher.hpp"
@@ -851,7 +852,18 @@ void LinuxEvent(const SDL_Event& event,WindowState& state,bool& quit){
 #ifdef _WIN32
 int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int show) {
 #else
-int main() {
+int main(int argc,char** argv) {
+    if(argc==3 && std::string(argv[1])=="--import-original"){
+        const auto root=magebros::vulkan::ExecutableDirectory();
+        std::string error;
+        const bool ok=magebros::vulkan::ImportLinuxAssets(argv[2],root/"Extracted",error);
+        if(!ok){
+            std::ofstream out(root/"linux-import-error.txt");
+            out<<error;
+            std::fprintf(stderr,"Import failed: %s\n",error.c_str());
+        }
+        return ok?0:1;
+    }
     HINSTANCE instance=nullptr;
     std::setlocale(LC_CTYPE,"");
 #endif

@@ -9,6 +9,9 @@
 #include <vector>
 #include <unordered_map>
 #include <sys/wait.h>
+#include <cstdlib>
+#include <fstream>
+#include <string>
 #include <unistd.h>
 
 namespace magebros::vulkan {
@@ -68,6 +71,53 @@ struct Launcher {
 bool AssetsReady(const std::filesystem::path& root){
     return std::filesystem::is_regular_file(AssetBitmapPath(root,0x1f7))&&std::filesystem::is_directory(root/"resources/rcdata")&&std::filesystem::is_directory(root/"midi");
 }
+bool ToolAvailable(const char* tool){
+    const char* env=std::getenv("PATH");
+    if(!env)return false;
+    std::string paths(env);
+    std::size_t start=0;
+    while(start<=paths.size()){
+        auto end=paths.find(':',start);
+        auto dir=paths.substr(start,end==std::string::npos?end:end-start);
+        auto file=std::filesystem::path(dir.empty()?".":dir)/tool;
+        if(access(file.c_str(),X_OK)==0)return true;
+        if(end==std::string::npos)break;
+        start=end+1;
+    }
+    return false;
+}
+std::filesystem::path SelectGameFolder(std::string& status){
+    const bool kde=ToolAvailable("kdialog"),zen=ToolAvailable("zenity");
+    if(!kde&&!zen){status="Install kdialog or zenity to select a folder.";return {};}
+    int fds[2];
+    if(pipe(fds)!=0){status="Cannot open folder selector.";return {};}
+    const pid_t pid=fork();
+    if(pid==0){
+        close(fds[0]);dup2(fds[1],STDOUT_FILENO);close(fds[1]);
+        if(kde)execlp("kdialog","kdialog","--getexistingdirectory",".","--title","Select original Mage Bros. folder",static_cast<char*>(nullptr));
+        else execlp("zenity","zenity","--file-selection","--directory","--title=Select original Mage Bros. folder",static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    close(fds[1]);
+    if(pid<0){close(fds[0]);status="Cannot open folder selector.";return {};}
+    std::string result;char buf[4096];ssize_t n;
+    while((n=read(fds[0],buf,sizeof(buf)))>0)result.append(buf,n);
+    close(fds[0]);int code=0;waitpid(pid,&code,0);
+    if(!WIFEXITED(code)||WEXITSTATUS(code)!=0)return {};
+    if(!result.empty()&&result.back()=='\n')result.pop_back();
+    return result;
+}
+pid_t StartImport(const std::filesystem::path& source){
+    const auto exe=ExecutableDirectory()/"MageBros_Launcher";
+    const auto path=source.string();
+    const auto binary=exe.string();
+    const pid_t pid=fork();
+    if(pid==0){
+        execl(binary.c_str(),binary.c_str(),"--import-original",path.c_str(),static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    return pid;
+}
 pid_t Spawn(const std::filesystem::path& exe,const char* argument=nullptr){
     const auto path=exe.string();
     pid_t pid=fork();
@@ -83,7 +133,7 @@ bool SaveRuntimeSettings(const StartupSettings& settings){return WriteLinuxSetti
 bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& assetDirectory){
     settings=LoadLinuxSettings(ExecutableDirectory()/"linux-settings.cfg");
     Launcher ui;
-    const bool ready=AssetsReady(assetDirectory);
+    bool ready=AssetsReady(assetDirectory);
     bool running=true,start=false,mapping=false;
     int capturePlayer=-1,captureAction=-1;
     KeyMapping draft=settings.keyMapping;
@@ -96,14 +146,14 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& 
         resolutions.push_back(settings.resolution);resolution=static_cast<int>(resolutions.size())-1;
     }
     bool aaList=false,resolutionList=false;
-    std::string status=ready?"Imported data ready.":"Missing Extracted folder - use your MB archive.";
-    pid_t conversion=-1,linkPid=-1;
+    std::string status=ready?"Imported data ready.":"Select the original Mage Bros. folder to import game data.";
+    pid_t conversion=-1,importing=-1,linkPid=-1;
     auto stopCapture=[&](){capturePlayer=captureAction=-1;};
     while(running){
         // Rebuild hit targets from the same state as the visible frame.
         ui.hits.clear();ui.Rect({0,0,580,528},{23,30,42,255});
         ui.Label(mapping?"Key mapping":"Mage Bros.",20,18,{248,248,255,255},ui.large.get());
-        ui.Label("VULKAN / LINUX / PATCH 148",318,26,{131,182,214,255},ui.small.get());
+        ui.Label("VULKAN / LINUX / PATCH 152",318,26,{131,182,214,255},ui.small.get());
         if(mapping){
             static constexpr const char* names[]={"Up","Down","Left","Right","Back","Fire","Start","Jump"};
             static constexpr int order[]={0,1,2,3,6,4,5,7};
@@ -136,19 +186,26 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& 
             ui.Button({24,289,250,37},std::string("AA: ")+(settings.fxaa?"FXAA":settings.smaa?"SMAA":"Off")+"  v",[&](){aaList=!aaList;resolutionList=false;});
             ui.Button({306,289,250,37},"Key mapping",[&](){draft=settings.keyMapping;mapping=true;stopCapture();});
             ui.Button({24,335,250,37},conversion>0?"Converting...":"Convert music",[&](){
-                if(conversion>0)return;
+                if(conversion>0||importing>0)return;
                 if(!ready){status="Missing imported MIDI data.";return;}
                 conversion=Spawn(ExecutableDirectory()/"convert_music.sh");
                 status=conversion>0?"Converting MIDI with GeneralUser GS...":"Cannot start converter.";
             });
+            ui.Button({306,335,250,37},importing>0?"Importing...":"Select original game folder",[&](){
+                if(importing>0||conversion>0)return;
+                auto source=SelectGameFolder(status);
+                if(source.empty())return;
+                importing=StartImport(source);
+                status=importing>0?"Importing original game resources...":"Cannot start import.";
+            });
             ui.Label(status,24,386,{168,195,211,255},ui.small.get(),532);
             ui.Button({24,411,250,40},"Start",[&](){
-                if(conversion>0)return;
-                if(!ready){status="Missing imported assets: unpack MB first.";return;}
+                if(conversion>0||importing>0)return;
+                if(!ready){status="Select the original game folder first.";return;}
                 if(!SaveRuntimeSettings(settings)){status="Cannot write linux-settings.cfg.";return;}
                 start=true;running=false;
             },ready);
-            ui.Button({306,411,250,40},"Exit",[&](){if(conversion<=0)running=false;});
+            ui.Button({306,411,250,40},"Exit",[&](){if(conversion<=0&&importing<=0)running=false;});
             ui.Button({24,465,250,34},"GeneralUser GS License",[&](){
                 if(linkPid<=0)linkPid=Spawn("xdg-open","https://github.com/planet-s/generaluser-gs/blob/master/LICENSE.txt");});
             ui.Button({306,465,250,34},"Download full game (free)",[&](){
@@ -176,7 +233,7 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& 
         // Mouse movement is not used. Drop motion events so they cannot delay clicks.
         SDL_FlushEvent(SDL_MOUSEMOTION);
         if(SDL_WaitEventTimeout(&event,20)){
-            if(event.type==SDL_QUIT){if(conversion<=0)running=false;}
+            if(event.type==SDL_QUIT){if(conversion<=0&&importing<=0)running=false;}
             else if(event.type==SDL_MOUSEBUTTONDOWN&&event.button.button==SDL_BUTTON_LEFT){
                 ui.Click(event.button.x,event.button.y);
             }else if(event.type==SDL_KEYDOWN&&!event.key.repeat){
@@ -186,7 +243,7 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& 
                 }else if(event.key.keysym.scancode==SDL_SCANCODE_ESCAPE){
                     if(mapping){mapping=false;stopCapture();}
                     else if(resolutionList||aaList){resolutionList=aaList=false;}
-                    else if(conversion<=0)running=false;
+                    else if(conversion<=0&&importing<=0)running=false;
                 }
             }
         }
@@ -195,6 +252,19 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& 
             if(LinuxCapturePad(p.actions[captureAction],p.controllerSlot,previous))stopCapture();
         }
         previous=ReadLinuxControllers();
+        if(importing>0){
+            int result=0;
+            if(waitpid(importing,&result,WNOHANG)==importing){
+                ready=AssetsReady(assetDirectory);
+                if(WIFEXITED(result)&&WEXITSTATUS(result)==0&&ready)status="Import complete. Click Start.";
+                else{
+                    std::ifstream input(ExecutableDirectory()/"linux-import-error.txt");
+                    std::string detail;std::getline(input,detail);
+                    status=detail.empty()?"Import failed. See terminal output.":"Import failed: "+detail;
+                }
+                importing=-1;
+            }
+        }
         if(conversion>0){
             int result=0;
             if(waitpid(conversion,&result,WNOHANG)==conversion){

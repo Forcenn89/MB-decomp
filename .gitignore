@@ -22,3 +22,6 @@ compile_commands.json
 .env
 .env.*
 !.env.example
+
+/dist/
+/linux-import-error.txt

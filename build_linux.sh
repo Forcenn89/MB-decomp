@@ -2,15 +2,13 @@
 # Build the native Linux version and install next to the user's imported data.
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-if [[ $# -ne 1 ]]; then
-    printf 'Usage: %s /absolute/path/to/MB\n' "$0" >&2
+if [[ $# -gt 1 ]]; then
+    printf 'Usage: %s [install-directory]\n' "$0" >&2
     exit 2
 fi
-if [[ ! -d "$1/Extracted/resources" || ! -d "$1/Extracted/midi" ]]; then
-    printf 'The target must be your unpacked MB directory (with Extracted/resources and Extracted/midi).\n' >&2
-    exit 2
-fi
-dest="$(cd -- "$1" && pwd -P)"
+dest="${1:-$root/dist}"
+mkdir -p -- "$dest"
+dest="$(cd -- "$dest" && pwd -P)"
 for tool in cmake c++ ninja pkg-config glslc; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
