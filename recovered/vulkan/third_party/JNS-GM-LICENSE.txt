@@ -1,0 +1,9 @@
+JNS-GM 2.0 SoundFont by Jordi Navarro Subirana
+
+The public distribution identifies this sound bank as CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source: https://github.com/bratpeki/soundfonts
+Build-time mirror used by CMake: https://github.com/wrightflyer/SF2_SoundFonts
+
+CC0 1.0 dedicates the work to the public domain to the extent permitted by law.

@@ -1,0 +1,4 @@
+// Banner bitmap of the startup settings window: the original game logo over
+// the green backdrop with the Saito Games copyright lines.
+// Image SHA-256: @MAGEBROS_STARTUP_BANNER_SHA256@
+IDB_VULKAN_BANNER BITMAP "@MAGEBROS_STARTUP_BANNER@"

@@ -1,0 +1,209 @@
+#include "platform.hpp"
+#include "../menu/asset_paths.hpp"
+#include "settings.hpp"
+#include <algorithm>
+#include <array>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+#include <unordered_map>
+#include <sys/wait.h>
+#include <unistd.h>
+
+namespace magebros::vulkan {
+namespace {
+struct Launcher {
+    std::unique_ptr<SDL_Window,decltype(&SDL_DestroyWindow)> window{nullptr,SDL_DestroyWindow};
+    std::unique_ptr<SDL_Renderer,decltype(&SDL_DestroyRenderer)> renderer{nullptr,SDL_DestroyRenderer};
+    std::unique_ptr<TTF_Font,decltype(&TTF_CloseFont)> font{nullptr,TTF_CloseFont},small{nullptr,TTF_CloseFont},large{nullptr,TTF_CloseFont};
+    struct CachedText {
+        std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> texture{nullptr,SDL_DestroyTexture};
+        int width=0,height=0;
+    };
+    std::unordered_map<std::string,CachedText> textCache;
+    struct Hit{SDL_Rect rect;std::function<void()> action;};
+    std::vector<Hit> hits;
+    Launcher(){
+        window.reset(SDL_CreateWindow("Mage Bros. - Linux launcher",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,580,528,SDL_WINDOW_ALLOW_HIGHDPI));
+        if(!window)throw std::runtime_error(SDL_GetError());
+        renderer.reset(SDL_CreateRenderer(window.get(),-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC));
+        if(!renderer)renderer.reset(SDL_CreateRenderer(window.get(),-1,SDL_RENDERER_SOFTWARE));
+        if(!renderer)throw std::runtime_error(SDL_GetError());
+        SDL_RenderSetLogicalSize(renderer.get(),580,528);
+        font.reset(OpenLinuxFont(16));small.reset(OpenLinuxFont(12));large.reset(OpenLinuxFont(23));
+    }
+    void Rect(SDL_Rect r,SDL_Color c){SDL_SetRenderDrawColor(renderer.get(),c.r,c.g,c.b,c.a);SDL_RenderFillRect(renderer.get(),&r);}
+    void Label(const std::string& value,int x,int y,SDL_Color color={221,229,240,255},TTF_Font* f=nullptr,int maxWidth=0){
+        if(value.empty())return;
+        if(!f)f=font.get();
+        const std::string key=std::to_string(reinterpret_cast<std::uintptr_t>(f))+":"+
+            std::to_string(color.r)+":"+std::to_string(color.g)+":"+std::to_string(color.b)+":"+std::to_string(color.a)+":"+value;
+        auto it=textCache.find(key);
+        if(it==textCache.end()){
+            std::unique_ptr<SDL_Surface,decltype(&SDL_FreeSurface)> surface(TTF_RenderUTF8_Blended(f,value.c_str(),color),SDL_FreeSurface);
+            if(!surface)return;
+            CachedText entry;
+            entry.texture.reset(SDL_CreateTextureFromSurface(renderer.get(),surface.get()));
+            if(!entry.texture)return;
+            entry.width=surface->w;entry.height=surface->h;
+            it=textCache.emplace(key,std::move(entry)).first;
+        }
+        const auto& text=it->second;
+        SDL_Rect dest{x,y,maxWidth>0?std::min(text.width,maxWidth):text.width,text.height};
+        SDL_Rect src{0,0,dest.w,text.height};
+        SDL_RenderCopy(renderer.get(),text.texture.get(),&src,&dest);
+    }
+    void Button(SDL_Rect r,const std::string& value,std::function<void()> action,bool active=false){
+        Rect(r,active?SDL_Color{47,102,135,255}:SDL_Color{49,58,74,255});
+        Label(value,r.x+10,r.y+8,{239,244,249,255},font.get(),r.w-20);
+        hits.push_back({r,std::move(action)});
+    }
+    void Check(int x,int y,const char* title,bool& value){Button({x,y,250,36},std::string(value?"[x]  ":"[ ]  ")+title,[&value](){value=!value;});}
+    void Click(int x,int y){
+        SDL_Point pt{x,y};
+        for(auto it=hits.rbegin();it!=hits.rend();++it)if(SDL_PointInRect(&pt,&it->rect)){auto call=it->action;call();break;}
+    }
+};
+bool AssetsReady(const std::filesystem::path& root){
+    return std::filesystem::is_regular_file(AssetBitmapPath(root,0x1f7))&&std::filesystem::is_directory(root/"resources/rcdata")&&std::filesystem::is_directory(root/"midi");
+}
+pid_t Spawn(const std::filesystem::path& exe,const char* argument=nullptr){
+    const auto path=exe.string();
+    pid_t pid=fork();
+    if(pid==0){
+        if(argument)execlp(path.c_str(),path.c_str(),argument,static_cast<char*>(nullptr));
+        else execlp(path.c_str(),path.c_str(),static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    return pid;
+}
+}
+bool SaveRuntimeSettings(const StartupSettings& settings){return WriteLinuxSettings(ExecutableDirectory()/"linux-settings.cfg",settings);}
+bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& assetDirectory){
+    settings=LoadLinuxSettings(ExecutableDirectory()/"linux-settings.cfg");
+    Launcher ui;
+    const bool ready=AssetsReady(assetDirectory);
+    bool running=true,start=false,mapping=false;
+    int capturePlayer=-1,captureAction=-1;
+    KeyMapping draft=settings.keyMapping;
+    std::array<GamepadState,8> previous=ReadLinuxControllers();
+    std::vector<PixelSize> resolutions{{640,480},{800,600},{1024,768},{1280,720},{1280,800},{1280,960},{1280,1024},
+        {1366,768},{1600,900},{1600,1200},{1920,1080},{1920,1200},{2560,1440},{2560,1600},{3440,1440},{3840,2160}};
+    int resolution=0;
+    for(unsigned i=0;i<resolutions.size();++i)if(resolutions[i].width==settings.resolution.width&&resolutions[i].height==settings.resolution.height)resolution=static_cast<int>(i);
+    if(resolutions[resolution].width!=settings.resolution.width||resolutions[resolution].height!=settings.resolution.height){
+        resolutions.push_back(settings.resolution);resolution=static_cast<int>(resolutions.size())-1;
+    }
+    bool aaList=false,resolutionList=false;
+    std::string status=ready?"Imported data ready.":"Missing Extracted folder - use your MB archive.";
+    pid_t conversion=-1,linkPid=-1;
+    auto stopCapture=[&](){capturePlayer=captureAction=-1;};
+    while(running){
+        // Rebuild hit targets from the same state as the visible frame.
+        ui.hits.clear();ui.Rect({0,0,580,528},{23,30,42,255});
+        ui.Label(mapping?"Key mapping":"Mage Bros.",20,18,{248,248,255,255},ui.large.get());
+        ui.Label("VULKAN / LINUX / PATCH 148",318,26,{131,182,214,255},ui.small.get());
+        if(mapping){
+            static constexpr const char* names[]={"Up","Down","Left","Right","Back","Fire","Start","Jump"};
+            static constexpr int order[]={0,1,2,3,6,4,5,7};
+            ui.Label("PLAYER 1",24,65);ui.Label("PLAYER 2",301,65);
+            for(int p=0;p<2;++p)for(int row=0;row<8;++row){
+                const int a=order[row];const int x=p?301:24,y=93+row*40;
+                ui.Label(names[a],x,y+8);const bool capturing=capturePlayer==p&&captureAction==a;
+                ui.Button({x+75,y,175,35},capturing?"Press key / pad":LinuxBindingName(draft.players[p].actions[a]),
+                    [&,p,a](){capturePlayer=p;captureAction=a;previous=ReadLinuxControllers();},capturing);
+            }
+            ui.Label("Each action: one physical key OR one controller input.",24,422,{155,176,198,255},ui.small.get());
+            ui.Button({24,465,170,39},"Defaults",[&](){draft=DefaultKeyMapping();stopCapture();});
+            ui.Button({300,465,120,39},"Save",[&](){
+                auto next=settings;next.keyMapping=NormalizeKeyMapping(draft);
+                if(!SaveRuntimeSettings(next)){
+                    MessageBoxA(ui.window.get(),"Cannot write linux-settings.cfg.","Key mapping",MB_ICONERROR);
+                    return;
+                }
+                settings=next;mapping=false;stopCapture();
+            });
+            ui.Button({436,465,120,39},"Abort",[&](){mapping=false;stopCapture();});
+        }else{
+            ui.Label("Resolution",24,67);
+            const auto value=std::to_string(settings.resolution.width)+" x "+std::to_string(settings.resolution.height);
+            ui.Button({239,58,317,36},value+"  v",[&](){resolutionList=!resolutionList;aaList=false;});
+            ui.Check(24,113,"Disable intro",settings.disableIntro);ui.Check(306,113,"Fullscreen",settings.fullscreen);
+            ui.Check(24,155,"Display FPS",settings.displayFps);ui.Check(306,155,"VSync",settings.vsync);
+            ui.Check(24,197,"Ambient occlusion",settings.ambientOcclusion);ui.Check(306,197,"Dynamic lights",settings.dynamicLights);
+            ui.Check(24,239,"Dynamic shadows",settings.dynamicShadows);ui.Check(306,239,"HD textures",settings.hdTextures);
+            ui.Button({24,289,250,37},std::string("AA: ")+(settings.fxaa?"FXAA":settings.smaa?"SMAA":"Off")+"  v",[&](){aaList=!aaList;resolutionList=false;});
+            ui.Button({306,289,250,37},"Key mapping",[&](){draft=settings.keyMapping;mapping=true;stopCapture();});
+            ui.Button({24,335,250,37},conversion>0?"Converting...":"Convert music",[&](){
+                if(conversion>0)return;
+                if(!ready){status="Missing imported MIDI data.";return;}
+                conversion=Spawn(ExecutableDirectory()/"convert_music.sh");
+                status=conversion>0?"Converting MIDI with GeneralUser GS...":"Cannot start converter.";
+            });
+            ui.Label(status,24,386,{168,195,211,255},ui.small.get(),532);
+            ui.Button({24,411,250,40},"Start",[&](){
+                if(conversion>0)return;
+                if(!ready){status="Missing imported assets: unpack MB first.";return;}
+                if(!SaveRuntimeSettings(settings)){status="Cannot write linux-settings.cfg.";return;}
+                start=true;running=false;
+            },ready);
+            ui.Button({306,411,250,40},"Exit",[&](){if(conversion<=0)running=false;});
+            ui.Button({24,465,250,34},"GeneralUser GS License",[&](){
+                if(linkPid<=0)linkPid=Spawn("xdg-open","https://github.com/planet-s/generaluser-gs/blob/master/LICENSE.txt");});
+            ui.Button({306,465,250,34},"Download full game (free)",[&](){
+                if(linkPid<=0)linkPid=Spawn("xdg-open","http://www.saitogames.com/magebros/");});
+            if(aaList){
+                // Overlay buttons take precedence over the underlying controls.
+                ui.Rect({24,326,250,114},{31,44,58,255});
+                ui.hits.push_back({{24,326,250,114},[](){}});
+                for(int i=0;i<3;++i)ui.Button({24,326+i*38,250,36},i==0?"Off":i==1?"FXAA":"SMAA",[&,i](){settings.fxaa=i==1;settings.smaa=i==2;aaList=false;});
+            }
+            if(resolutionList){
+                ui.Rect({24,97,532,328},{25,38,53,255});
+                ui.hits.push_back({{24,97,532,328},[](){}});
+                for(unsigned i=0;i<resolutions.size();++i){
+                    const auto size=resolutions[i];
+                    ui.Button({24+static_cast<int>(i%2)*267,99+static_cast<int>(i/2)*35,263,33},
+                        std::to_string(size.width)+" x "+std::to_string(size.height),
+                        [&,i](){resolution=static_cast<int>(i);settings.resolution=resolutions[i];resolutionList=false;},
+                        static_cast<int>(i)==resolution);
+                }
+            }
+        }
+        SDL_RenderPresent(ui.renderer.get());
+        SDL_Event event{};
+        // Mouse movement is not used. Drop motion events so they cannot delay clicks.
+        SDL_FlushEvent(SDL_MOUSEMOTION);
+        if(SDL_WaitEventTimeout(&event,20)){
+            if(event.type==SDL_QUIT){if(conversion<=0)running=false;}
+            else if(event.type==SDL_MOUSEBUTTONDOWN&&event.button.button==SDL_BUTTON_LEFT){
+                ui.Click(event.button.x,event.button.y);
+            }else if(event.type==SDL_KEYDOWN&&!event.key.repeat){
+                if(mapping&&capturePlayer>=0){
+                    const int code=LinuxScan(event.key.keysym.scancode);
+                    if(code>=0){draft.players[capturePlayer].actions[captureAction]={static_cast<std::uint8_t>(code),GamepadBindingType::None,0};stopCapture();}
+                }else if(event.key.keysym.scancode==SDL_SCANCODE_ESCAPE){
+                    if(mapping){mapping=false;stopCapture();}
+                    else if(resolutionList||aaList){resolutionList=aaList=false;}
+                    else if(conversion<=0)running=false;
+                }
+            }
+        }
+        if(mapping&&capturePlayer>=0){
+            auto& p=draft.players[capturePlayer];
+            if(LinuxCapturePad(p.actions[captureAction],p.controllerSlot,previous))stopCapture();
+        }
+        previous=ReadLinuxControllers();
+        if(conversion>0){
+            int result=0;
+            if(waitpid(conversion,&result,WNOHANG)==conversion){
+                status=WIFEXITED(result)&&WEXITSTATUS(result)==0?"Music converted into Enhanced/music.":"Conversion failed; see terminal output.";
+                conversion=-1;
+            }
+        }
+        if(linkPid>0&&waitpid(linkPid,nullptr,WNOHANG)==linkPid)linkPid=-1;
+    }
+    return start;
+}
+}

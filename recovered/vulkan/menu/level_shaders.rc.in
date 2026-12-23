@@ -1,0 +1,8 @@
+// Compiled SPIR-V level shaders (glslc, CMake target
+// magebros_vulkan_level_shaders). The ids match
+// MAGEBROS_LEVEL_*_SHADER_RESOURCE in menu/level_shader_resource.h.
+801 RCDATA "@MAGEBROS_LEVEL_VERTEX_SPV_RC@"
+802 RCDATA "@MAGEBROS_LEVEL_FRAGMENT_SPV_RC@"
+803 RCDATA "@MAGEBROS_FXAA_VERTEX_SPV_RC@"
+804 RCDATA "@MAGEBROS_FXAA_FRAGMENT_SPV_RC@"
+805 RCDATA "@MAGEBROS_SMAA_FRAGMENT_SPV_RC@"

@@ -1,0 +1,17 @@
+#include <windows.h>
+#include "launcher_resource.h"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+IDD_VULKAN_LAUNCHER DIALOGEX 0, 0, 270, 126
+STYLE DS_CENTER | DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Mage Bros. Launcher"
+FONT 9, "Segoe UI", 0, 0, 1
+BEGIN
+    LTEXT         "Select the folder containing the original game and its MIDI files:", -1, 9, 10, 251, 18
+    EDITTEXT      IDC_VULKAN_SOURCE_PATH, 9, 33, 193, 15, ES_AUTOHSCROLL | ES_READONLY | WS_TABSTOP
+    PUSHBUTTON    "Select folder...", IDC_VULKAN_SELECT_FOLDER, 207, 32, 54, 17
+    LTEXT         "The game data has not been extracted.", IDC_VULKAN_STATUS, 9, 56, 252, 27
+    DEFPUSHBUTTON "Run game", IDOK, 151, 99, 52, 18
+    PUSHBUTTON    "Exit", IDCANCEL, 207, 99, 54, 18
+END

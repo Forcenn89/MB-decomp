@@ -1,0 +1,37 @@
+#include <windows.h>
+#include "launcher_resource.h"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+// Startup settings dialog of the Vulkan game, reproducing the original
+// Mage Bros. Vulkan | patch 147 launcher window. The template positions are only a
+// fallback: startup_launcher.cpp lays the controls out in pixels so the
+// window keeps the same proportions at any font metric or DPI.
+IDD_VULKAN_LAUNCHER DIALOGEX 0, 0, 280, 242
+STYLE DS_CENTER | DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Mage Bros."
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    LTEXT     "Vulkan | patch 147", IDC_VULKAN_VERSION, 4, 62, 272, 10, SS_RIGHT
+    GROUPBOX  "Game Setting", IDC_VULKAN_GROUP, 4, 74, 272, 144
+    LTEXT     "Change resolution:", IDC_VULKAN_RESOLUTION_LABEL, 8, 86, 90, 10
+    COMBOBOX  IDC_VULKAN_RESOLUTION, 100, 84, 172, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL   "Disable intro", IDC_VULKAN_DISABLE_INTRO, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 100, 120, 10
+    CONTROL   "Fullscreen", IDC_VULKAN_FULLSCREEN, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 152, 100, 120, 10
+    CONTROL   "Display FPS", IDC_VULKAN_DISPLAY_FPS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 112, 120, 10
+    CONTROL   "VSync", IDC_VULKAN_VSYNC, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 152, 112, 120, 10
+    COMBOBOX  IDC_VULKAN_FXAA, 8, 124, 132, 70, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL   "Ambient occlusion", IDC_VULKAN_AO, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 152, 124, 120, 10
+    CONTROL "Dynamic lights", IDC_VULKAN_LIGHTS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 136, 136, 10
+    CONTROL "Dynamic shadows", IDC_VULKAN_SHADOWS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 152, 136, 120, 10
+    CONTROL "HD textures", IDC_VULKAN_HD_TEXTURES, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 148, 136, 10
+    PUSHBUTTON "Key mapping", IDC_VULKAN_KEY_MAPPING, 8, 162, 116, 16
+    PUSHBUTTON "Convert music", IDC_VULKAN_CONVERT_MUSIC, 132, 162, 140, 16
+    LTEXT "", IDC_VULKAN_STATUS, 8, 184, 264, 28
+    DEFPUSHBUTTON "Start", IDOK, 4, 216, 58, 18
+    PUSHBUTTON "Select original game folder", IDC_VULKAN_SELECT_FOLDER, 68, 216, 144, 18
+    PUSHBUTTON "Exit", IDCANCEL, 218, 216, 58, 18
+    LTEXT "GeneralUser GS License", IDC_VULKAN_GENERALUSER_LICENSE, 4, 235, 272, 10, SS_CENTER | SS_NOTIFY
+    LTEXT "DOWNLOAD THE FULL GAME HERE - IT'S FREE!", IDC_VULKAN_DOWNLOAD_GAME, 4, 247, 272, 10, SS_CENTER | SS_NOTIFY
+END
+
