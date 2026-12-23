@@ -1,38 +1,52 @@
-name: Build Linux release 152
+name: Build Linux x64
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to build and attach the Linux archive to
+        required: true
+        default: v155
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'recovered/**'
+      - 'assets/**'
+      - 'build_linux.sh'
+      - '.github/workflows/linux-release.yml'
 permissions:
   contents: write
 jobs:
-  release:
+  linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Apply source update
-        run: |
-          git apply --check linux-152.patch
-          git apply linux-152.patch
-          rm linux-152.patch
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.sha }}
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ pkg-config libvulkan-dev glslc libsdl2-dev libsdl2-mixer-dev libsdl2-ttf-dev zip
-      - name: Build Linux game
+      - name: Build and install
         run: ./build_linux.sh
       - name: Package
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          cd dist
-          zip -r ../MageBros-Linux-v152.zip .
-      - name: Commit updated sources
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -u
-          git add README_PATCH152_RU.txt recovered/vulkan/linux/import_assets.cpp recovered/vulkan/linux/import_assets.hpp
-          git commit -m 'Apply Linux source update 152'
-          git push origin HEAD:main
-      - name: Publish release
+          test -x dist/MB-decomp
+          test -x dist/MB-decomp.sh
+          test -d dist/linux-data/enhanced-defaults
+          version="${RELEASE_TAG:-${GITHUB_SHA:0:7}}"
+          (cd dist && zip -rq "../MB-decomp-Linux-x64-${version}.zip" .)
+      - name: Save build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MB-decomp-Linux-x64
+          path: MB-decomp-Linux-x64-*.zip
+          if-no-files-found: error
+      - name: Attach to existing release
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create v152 MageBros-Linux-v152.zip --target "$(git rev-parse HEAD)" --title 'MageBros Linux 152' --notes 'Native Linux build 152. Includes MageBros.sh, launcher, shaders and Enhanced defaults. Select the original game folder in the launcher to import game data. Map editor (beta), player model and magic staff selection, dynamic lights and shadows, ambient occlusion, FXAA/SMAA and HD textures. Requires a Vulkan driver, SDL2, SDL2_mixer and SDL2_ttf.'
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" "MB-decomp-Linux-x64-$RELEASE_TAG.zip" --repo "$GITHUB_REPOSITORY"
