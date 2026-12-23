@@ -5,7 +5,8 @@ on:
       release_tag:
         description: Existing release tag to build and attach the Windows archive to
         required: true
-        default: v152
+        default: v155
+  pull_request:
   push:
     branches: [main]
     paths:
@@ -37,16 +38,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item -Recurse assets/Enhanced staging/Enhanced
           Copy-Item recovered/vulkan/third_party/GENERALUSER-GS-LICENSE.txt staging/
-          if (!(Test-Path staging/MageBros_Launcher.exe)) { throw 'Launcher missing' }
+          if (!(Test-Path staging/MB-decomp.exe)) { throw 'Launcher missing' }
           $version = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } else { $env:GITHUB_SHA.Substring(0,7) }
-          Compress-Archive -Path staging/* -DestinationPath "MageBros-Windows-$version.zip"
+          Compress-Archive -Path staging/* -DestinationPath "MB-decomp-Windows-x64-$version.zip"
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
       - name: Save build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MageBros-Windows-x64
-          path: MageBros-Windows-*.zip
+          name: MB-decomp-Windows-x64
+          path: MB-decomp-Windows-x64-*.zip
           if-no-files-found: error
       - name: Attach to existing release
         if: github.event_name == 'workflow_dispatch'
@@ -55,5 +56,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          gh release upload $env:RELEASE_TAG "MageBros-Windows-$env:RELEASE_TAG.zip" --repo $env:GITHUB_REPOSITORY
+          gh release upload $env:RELEASE_TAG "MB-decomp-Windows-x64-$env:RELEASE_TAG.zip" --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
