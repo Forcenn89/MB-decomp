@@ -28,12 +28,12 @@ struct Launcher {
     struct Hit{SDL_Rect rect;std::function<void()> action;};
     std::vector<Hit> hits;
     Launcher(){
-        window.reset(SDL_CreateWindow("Mage Bros. - Linux launcher",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,580,528,SDL_WINDOW_ALLOW_HIGHDPI));
+        window.reset(SDL_CreateWindow("Mage Bros. - Linux launcher",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,580,560,SDL_WINDOW_ALLOW_HIGHDPI));
         if(!window)throw std::runtime_error(SDL_GetError());
         renderer.reset(SDL_CreateRenderer(window.get(),-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC));
         if(!renderer)renderer.reset(SDL_CreateRenderer(window.get(),-1,SDL_RENDERER_SOFTWARE));
         if(!renderer)throw std::runtime_error(SDL_GetError());
-        SDL_RenderSetLogicalSize(renderer.get(),580,528);
+        SDL_RenderSetLogicalSize(renderer.get(),580,560);
         font.reset(OpenLinuxFont(16));small.reset(OpenLinuxFont(12));large.reset(OpenLinuxFont(23));
     }
     void Rect(SDL_Rect r,SDL_Color c){SDL_SetRenderDrawColor(renderer.get(),c.r,c.g,c.b,c.a);SDL_RenderFillRect(renderer.get(),&r);}
@@ -214,7 +214,7 @@ bool ShowStartupLauncher(StartupSettings& settings,const std::filesystem::path& 
             ui.Button({426,414,130,38},"Exit",[&](){if(conversion<=0&&importing<=0)running=false;});
             ui.Button({24,465,250,34},"GeneralUser GS License",[&](){
                 if(linkPid<=0)linkPid=Spawn("xdg-open","https://github.com/planet-s/generaluser-gs/blob/master/LICENSE.txt");});
-            ui.Button({306,465,250,34},"Download full game (free)",[&](){
+            ui.Button({24,510,532,38},"Download full game (free)",[&](){
                 if(linkPid<=0)linkPid=Spawn("xdg-open","http://www.saitogames.com/magebros/");});
             if(aaList){
                 // Overlay buttons take precedence over the underlying controls.
