@@ -5,7 +5,7 @@ on:
       release_tag:
         description: Existing release tag to build and attach the Linux archive to
         required: true
-        default: v155
+        default: v156
   pull_request:
   push:
     branches: [main]
